@@ -2,7 +2,7 @@
 
 Technical document for the first build phase of [WorkNexa](../PROJECT.md). It turns the decisions in [technical-notes.md](technical-notes.md) into steps to build.
 
-**Status:** planned. The steps have not been run yet. Versions and setup options were checked on 29 December 2026. Correct this document whenever a step turns out differently in practice.
+**Status:** planned. The steps have not been run yet. Versions and setup options were checked on 29 December 2026. The setup was revised on 2 January 2027 for PostgreSQL and a Mac without Docker. Correct this document whenever a step turns out differently in practice.
 
 ## How to use this document
 
@@ -14,7 +14,7 @@ Work through the steps in order. Each one has three parts:
 
 | Part | Steps | Result |
 |---|---|---|
-| A. Prepare | 1 to 3 | Tools, folders and local servers are ready |
+| A. Prepare | 1 to 3 | Tools, folders and the database are ready |
 | B. Sign-in | 4 to 5 | Keycloak knows the five roles and test users |
 | C. Platform service | 6 to 9 | An API that knows who you are and which menu you get |
 | D. Web app | 10 to 14 | Layout, sidebar, tabs, and one sub module loaded into the container |
@@ -26,7 +26,7 @@ At the end of Phase 1, each of the five kinds of user can sign in. Everyone exce
 
 ### Included
 
-- Local environment in Docker
+- Local environment on macOS, without Docker
 - Sign-in and sign-out through Keycloak
 - Five roles: super admin, HR admin, manager, employee, candidate
 - Header, sidebar, page tabs, dynamic container and footer
@@ -42,6 +42,7 @@ At the end of Phase 1, each of the five kinds of user can sign in. Everyone exce
 | Editing users, permissions and approvals | 2 |
 | Real employee data and pages | 3 |
 | Mobile app | 4 |
+| Docker support | 7 |
 | Candidate portal pages and candidate sign-up | 5 |
 | Working search, dashboard tiles and notifications | Grow from phase 2, complete in 7 |
 
@@ -58,20 +59,20 @@ flowchart LR
     S -->|3. load sub module| E[Employee Records UI :4201]
     S -->|4. API calls with token| G[API gateway :8080]
     G --> P[Platform API :8081]
-    P --> D[(WorkNexa_Platform :1433)]
+    P --> D[(worknexa_platform :5432)]
 ```
 
 ### Ports
 
-| Part | Port | Runs in |
+| Part | Port | Runs as |
 |---|---|---|
 | HRMS Platform UI | 4200 | Terminal |
 | Employee Records UI | 4201 | Terminal |
 | API gateway | 8080 | Terminal |
 | Platform API | 8081 | Terminal |
-| Keycloak | 8180 | Docker |
-| SQL Server | 1433 | Docker |
-| Kafka | 9092 | Docker, off by default |
+| Keycloak | 8180 | Terminal |
+| PostgreSQL | 5432 | Homebrew service |
+| Kafka | 9092 | Not installed until Phase 2 |
 
 Later sub module UIs use 4202 onwards, and later services 8082 onwards.
 
@@ -79,9 +80,10 @@ Later sub module UIs use 4202 onwards, and later services 8082 onwards.
 
 | Decision | Reason |
 |---|---|
-| Java services and Angular apps run in terminals, not in Docker | Faster restarts and easier debugging. Everything also uses the same Keycloak address, which avoids token errors |
-| Keycloak uses its built-in development database | One less thing to set up. It must move to its own SQL Server database before any public release |
-| Kafka is defined but off by default | Nothing sends events until Phase 2, and leaving it off saves memory |
+| Everything runs directly on the Mac, without Docker | Uses less of the 8 GB of memory and makes restarts and debugging easier. Docker support comes in Phase 7 |
+| Addresses and passwords are settings, not fixed in code | Docker can then be added without changing the code |
+| Keycloak uses its built-in development database | One less thing to set up. It must move to its own PostgreSQL database before any public release |
+| Kafka is not installed yet | Nothing sends events until Phase 2, and leaving it out saves memory |
 | Keycloak stores who has which role; the Platform database stores what a role can see | Sign-in and permissions stay separate, and Phase 2 can make permissions editable |
 | Employee Records is the test sub module | It becomes the real one in Phase 3, so nothing is thrown away |
 
@@ -92,10 +94,9 @@ HR-Application/
 ├── PROJECT.md
 ├── docs/
 ├── infrastructure/
-│   ├── compose.yaml
 │   ├── .env.example           names of the settings, no real values
 │   ├── .env                   real values, never committed
-│   ├── sqlserver/init.sql
+│   ├── postgresql/init.sql
 │   └── keycloak/
 │       ├── worknexa-realm.json
 │       └── themes/worknexa/
@@ -141,31 +142,50 @@ Managers and employees see fewer sections inside each module. For example, in Ad
 
 ### Step 1: Install and check the tools
 
-**Why:** Java 25 is the only required tool that is missing. Checking everything first avoids confusing errors later.
+**Why:** some tools are missing or too old. Checking everything first avoids confusing errors later.
 
 **Do:**
 
-1. Install a Java 25 JDK, such as Eclipse Temurin 25, and point `JAVA_HOME` to it. Java 17 can stay installed.
-2. Start Docker Desktop. Allow it about 6 GB of memory, leaving the rest for Java, Angular and the browser.
-3. Do not install Maven. Each service includes the Maven Wrapper.
-4. Do not use the global `ng` command, which is version 18. This project uses its own Angular 22.
+1. Install Java 25 and PostgreSQL 18, and update Node.js, with Homebrew:
 
-| Tool | Needed | Found on this machine |
+```bash
+brew install openjdk@25 postgresql@18
+```
+
+```bash
+brew upgrade node@24
+```
+
+2. Add these lines to `~/.zshrc`, then open a new terminal. Older Java versions can stay installed.
+
+```bash
+export JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
+export PATH="$JAVA_HOME/bin:$(brew --prefix postgresql@18)/bin:$PATH"
+```
+
+3. Download `keycloak-26.8.4.zip` from the [Keycloak releases](https://github.com/keycloak/keycloak/releases) and unpack it into `~/worknexa-tools/`, outside the repository.
+4. Do not install Maven. Each service includes the Maven Wrapper.
+5. Do not use the global `ng` command, which is version 18. This project uses its own Angular 22.
+
+PostgreSQL 18 is used rather than 19 because Keycloak 26.8 lists support up to 18.
+
+| Tool | Needed | Found on this Mac (2 January 2027) |
 |---|---|---|
-| Java | 25 | 17, needs installing |
-| Node.js | 24.15 or later | 24.18 |
-| Docker | Running | Installed, not running when checked |
-| Git | Any recent version | 2.51 |
+| Java | 25 | 21, 11 and 8; needs installing |
+| Node.js | 24.15 or later | 24.12, needs updating |
+| PostgreSQL | 18 | Not installed |
+| Keycloak | 26.8 | Install as above |
+| Git | Any recent version | 2.50 |
 
 **Check:**
 
-```powershell
+```bash
 java -version
 node --version
-docker info
+psql --version
 ```
 
-Java shows 25, Node shows 24, and `docker info` shows no connection error.
+Java shows 25, Node shows 24.15 or later, and `psql` shows 18.
 
 ### Step 2: Create the folders and protect secrets
 
@@ -196,107 +216,63 @@ playwright-report/
 3. Create `infrastructure/.env.example` with names only. Copy it to `.env` and fill in your own values there:
 
 ```text
-ACCEPT_EULA=
-MSSQL_SA_PASSWORD=
 PLATFORM_DB_PASSWORD=
 KEYCLOAK_ADMIN_PASSWORD=
 TEST_USER_PASSWORD=
 ```
 
-- `ACCEPT_EULA=Y` accepts Microsoft's SQL Server licence, so read it first.
-- SQL Server needs passwords of at least 8 characters, using three of these four: capitals, small letters, numbers, symbols. Avoid `$`, `'` and `"`, which cause trouble in scripts.
+- Use long passwords without spaces, `$`, `'` or `"`, which cause trouble in scripts.
 
 **Check:** `git status` lists `.env.example` but not `.env`.
 
-### Step 3: Start the local servers
+### Step 3: Set up PostgreSQL
 
-**Why:** one file describes every server the project needs, so the whole environment starts with one command and is the same every time.
+**Why:** every service needs its own database and login. Keeping the setup in a script means it can be repeated, and reused for Docker later.
 
-**Do:** create `infrastructure/compose.yaml`:
+**Do:**
 
-```yaml
-name: worknexa
+1. Start PostgreSQL. It then starts again each time you log in.
 
-services:
-  sqlserver:
-    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
-    environment:
-      ACCEPT_EULA: ${ACCEPT_EULA}
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-      MSSQL_MEMORY_LIMIT_MB: "2048"
-    ports: ["127.0.0.1:1433:1433"]
-    volumes: ["sqlserver-data:/var/opt/mssql"]
-    healthcheck:
-      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1"
-      interval: 10s
-      retries: 12
-      start_period: 30s
-
-  sql-init:
-    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
-    depends_on:
-      sqlserver: { condition: service_healthy }
-    environment:
-      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
-      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
-    volumes: ["./sqlserver/init.sql:/init.sql:ro"]
-    entrypoint: ["/bin/bash", "-c"]
-    command:
-      - /opt/mssql-tools18/bin/sqlcmd -C -b -S sqlserver -U sa -P "$$MSSQL_SA_PASSWORD" -v PLATFORM_DB_PASSWORD="$$PLATFORM_DB_PASSWORD" -i /init.sql
-
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.8.4
-    command: start-dev --import-realm
-    environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      TEST_USER_PASSWORD: ${TEST_USER_PASSWORD}
-    ports: ["127.0.0.1:8180:8080"]
-    volumes:
-      - keycloak-data:/opt/keycloak/data
-      - ./keycloak/worknexa-realm.json:/opt/keycloak/data/import/worknexa-realm.json:ro
-      - ./keycloak/themes/worknexa:/opt/keycloak/themes/worknexa:ro
-
-  kafka:
-    image: apache/kafka:4.4.0
-    profiles: ["events"]
-    ports: ["127.0.0.1:9092:9092"]
-
-volumes:
-  sqlserver-data:
-  keycloak-data:
+```bash
+brew services start postgresql@18
 ```
 
-Create `infrastructure/sqlserver/init.sql`. It is safe to run more than once:
+2. Create `infrastructure/postgresql/init.sql`. It is safe to run more than once:
 
 ```sql
-IF DB_ID('WorkNexa_Platform') IS NULL
-    CREATE DATABASE WorkNexa_Platform;
-GO
-IF SUSER_ID('platform_app') IS NULL
-    CREATE LOGIN platform_app WITH PASSWORD = '$(PLATFORM_DB_PASSWORD)';
-GO
-USE WorkNexa_Platform;
-GO
-IF USER_ID('platform_app') IS NULL
-BEGIN
-    CREATE USER platform_app FOR LOGIN platform_app;
-    ALTER ROLE db_owner ADD MEMBER platform_app;
-END
-GO
+\getenv platform_password PLATFORM_DB_PASSWORD
+
+SELECT format('CREATE ROLE platform_app LOGIN PASSWORD %L', :'platform_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'platform_app') \gexec
+
+SELECT 'CREATE DATABASE worknexa_platform OWNER platform_app'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'worknexa_platform') \gexec
+
+REVOKE CONNECT ON DATABASE worknexa_platform FROM PUBLIC;
 ```
 
-- `127.0.0.1` keeps the servers reachable only from this computer.
+3. Run it from the main folder:
+
+```bash
+set -a; source infrastructure/.env; set +a
+psql -d postgres -v ON_ERROR_STOP=1 -f infrastructure/postgresql/init.sql
+```
+
+4. Homebrew's PostgreSQL accepts local connections without a password. In `/opt/homebrew/var/postgresql@18/pg_hba.conf`, change `trust` to `scram-sha-256` on the two `host` lines for `127.0.0.1/32` and `::1/128`. Leave the `local` lines, so your own Mac account can still manage the server. Then restart:
+
+```bash
+brew services restart postgresql@18
+```
+
+- PostgreSQL listens only on this computer by default.
 - Each service gets its own login that can reach only its own database. This enforces the rule that a service never reads another service's data.
-- `db_owner` lets Flyway create tables during development. Use a more limited login for any public release.
+- `platform_app` owns its database so that Flyway can create tables. Use a more limited login for any public release.
 
-Start only SQL Server for now. Keycloak needs its settings file from Step 4 first:
+**Check:** this connects with the right password and is refused with a wrong one.
 
-```powershell
-docker compose -f infrastructure/compose.yaml up -d sqlserver sql-init
+```bash
+psql -h localhost -U platform_app -d worknexa_platform -c "select current_user"
 ```
-
-**Check:** `docker compose -f infrastructure/compose.yaml ps -a` shows `sqlserver` as healthy and `sql-init` as exited with code 0.
 
 ## Part B: Sign-in
 
@@ -319,11 +295,21 @@ docker compose -f infrastructure/compose.yaml up -d sqlserver sql-init
 
 Add four test users: `hr.admin`, `manager`, `employee` and `candidate`, each with the matching role. Set their password to `${TEST_USER_PASSWORD}`, which Keycloak fills in from `.env`. Do not put a super admin in this file.
 
-```powershell
-docker compose -f infrastructure/compose.yaml up -d keycloak
+Start Keycloak from the main folder, in its own terminal:
+
+```bash
+KC_HOME="$HOME/worknexa-tools/keycloak-26.8.4"
+mkdir -p "$KC_HOME/data/import" infrastructure/keycloak/themes/worknexa
+cp infrastructure/keycloak/worknexa-realm.json "$KC_HOME/data/import/"
+ln -sfn "$PWD/infrastructure/keycloak/themes/worknexa" "$KC_HOME/themes/worknexa"
+set -a; source infrastructure/.env; set +a
+KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+KC_BOOTSTRAP_ADMIN_PASSWORD="$KEYCLOAK_ADMIN_PASSWORD" \
+JAVA_OPTS_KC_HEAP="-Xms128m -Xmx512m" \
+"$KC_HOME/bin/kc.sh" start-dev --import-realm --http-host=127.0.0.1 --http-port=8180
 ```
 
-Keycloak imports the file only when the realm does not exist yet. To apply later changes, make them in the admin console as well, or remove the Keycloak volume and start again.
+Keycloak imports the file only when the realm does not exist yet. To apply later changes, make them in the admin console as well. You can also stop Keycloak, delete `$KC_HOME/data/h2` and start again, but that removes the super admin too, so repeat Step 5.
 
 **Check:** open `http://localhost:8180/admin`, sign in as `admin`, and find the `worknexa` realm with five roles and four users.
 
@@ -357,9 +343,9 @@ The `admin` account from Step 4 manages Keycloak itself. It is not a WorkNexa us
 | Language | Java 25 |
 | Spring Boot | 4.2.1 |
 | Group and artifact | `com.worknexa`, `platform-api` |
-| Dependencies | Spring Web, OAuth2 Resource Server, Spring Data JPA, MS SQL Server Driver, Flyway Migration, Validation, Actuator, Spring Modulith |
+| Dependencies | Spring Web, OAuth2 Resource Server, Spring Data JPA, PostgreSQL Driver, Flyway Migration, Validation, Actuator, Spring Modulith |
 
-Add `springdoc-openapi-starter-webmvc-ui` 3.3.1 for API documentation. Then organise the code by sub-group, not by technical type:
+Check that `pom.xml` includes `flyway-database-postgresql`. Add `springdoc-openapi-starter-webmvc-ui` 3.3.1 for API documentation. Then organise the code by sub-group, not by technical type:
 
 ```text
 com.worknexa.platform
@@ -375,7 +361,7 @@ server:
   port: 8081
 spring:
   datasource:
-    url: jdbc:sqlserver://localhost:1433;databaseName=WorkNexa_Platform;encrypt=true;trustServerCertificate=true
+    url: jdbc:postgresql://localhost:5432/worknexa_platform
     username: platform_app
     password: ${PLATFORM_DB_PASSWORD}
   jpa:
@@ -391,10 +377,16 @@ spring:
 ```
 
 - `ddl-auto: validate` means Hibernate checks the tables but never changes them. Only Flyway changes the database.
-- `trustServerCertificate=true` is for local use only.
-- `PLATFORM_DB_PASSWORD` must be set in the terminal before starting the service. Spring Boot does not read the Docker `.env` file.
+- `PLATFORM_DB_PASSWORD` must be set in the terminal before starting the service. Spring Boot does not read the `.env` file.
 
-**Check:** start it with `.\mvnw spring-boot:run` from `services/platform`. `http://localhost:8081/actuator/health` shows `UP`.
+**Check:** start it from `services/platform`:
+
+```bash
+set -a; source ../../infrastructure/.env; set +a
+./mvnw spring-boot:run
+```
+
+`http://localhost:8081/actuator/health` shows `UP`.
 
 ### Step 7: Create the menu tables
 
@@ -498,25 +490,25 @@ The gateway only routes. Each API still checks the token itself, so bypassing th
 
 **Do:** from the main folder:
 
-```powershell
+```bash
 npx @angular/cli@22 new ui --create-application=false --skip-git
 ```
 
 Then from `ui`:
 
-```powershell
+```bash
 npx ng generate application hrms-platform --style=scss --routing --ssr=false
 ```
 
-```powershell
+```bash
 npx ng generate application employee-records --style=scss --routing --ssr=false
 ```
 
-```powershell
+```bash
 npx ng generate library shared-ui
 ```
 
-```powershell
+```bash
 npm install primeng @primeuix/themes primeicons @angular/cdk angular-auth-oidc-client
 ```
 
@@ -596,15 +588,15 @@ Sub modules use PrimeNG components but never call `providePrimeNG` themselves.
 
 **Do:** from `ui`:
 
-```powershell
+```bash
 npm install --save-dev @angular-architects/native-federation
 ```
 
-```powershell
+```bash
 npx ng generate @angular-architects/native-federation:init --project employee-records --port 4201 --type remote
 ```
 
-```powershell
+```bash
 npx ng generate @angular-architects/native-federation:init --project hrms-platform --port 4200 --type dynamic-host
 ```
 
@@ -657,7 +649,7 @@ Check the super admin by hand, because that account uses an authenticator code a
 **Do:**
 
 1. Write `README.md` with what WorkNexa is, the tools needed, the start order, and links to these documents.
-2. Give the start order: Docker, Platform API, gateway, Employee Records UI, HRMS Platform UI.
+2. Give the start order: PostgreSQL, Keycloak, Platform API, gateway, Employee Records UI, HRMS Platform UI.
 3. Correct anything in this document that turned out differently.
 4. Commit. Smaller commits after each step are better still.
 
@@ -679,6 +671,6 @@ Check the super admin by hand, because that account uses an authenticator code a
 | Risk | What to do |
 |---|---|
 | Loading separate UIs causes version conflicts | One workspace and one set of versions. Do Step 14 before polishing the layout |
-| Not enough memory | Keep Kafka off, and stop UIs that are not being worked on |
-| Tokens refused because of the wrong address | Use `http://localhost:8180` everywhere, never `127.0.0.1` or a Docker name |
+| Not enough memory on 8 GB | Run only what you are working on, and close other heavy apps |
+| Tokens refused because of the wrong address | Use `http://localhost:8180` everywhere, never `127.0.0.1` |
 | Keycloak changes are lost | Update the realm file whenever a setting is changed in the admin console |

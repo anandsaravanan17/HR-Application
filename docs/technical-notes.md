@@ -29,11 +29,11 @@ flowchart TD
 
 | Service | API | Database | UI modules served |
 |---|---|---|---|
-| Platform | `platform-api` | `WorkNexa_Platform` | HRMS Platform, Administration |
-| Core HR | `core-hr-api` | `WorkNexa_CoreHR` | Employee Records, Onboarding, Offboarding |
-| Payroll and Time Management | `payroll-time-api` | `WorkNexa_PayrollTime` | Leave, Attendance, Payroll |
-| Recruitment | `recruitment-api` | `WorkNexa_Recruitment` | Recruitment |
-| Talent | `talent-api` | `WorkNexa_Talent` | Performance Management, Learning and Development, Employee Engagement and Benefits |
+| Platform | `platform-api` | `worknexa_platform` | HRMS Platform, Administration |
+| Core HR | `core-hr-api` | `worknexa_core_hr` | Employee Records, Onboarding, Offboarding |
+| Payroll and Time Management | `payroll-time-api` | `worknexa_payroll_time` | Leave, Attendance, Payroll |
+| Recruitment | `recruitment-api` | `worknexa_recruitment` | Recruitment |
+| Talent | `talent-api` | `worknexa_talent` | Performance Management, Learning and Development, Employee Engagement and Benefits |
 
 ### API and database sub-groups
 
@@ -99,7 +99,8 @@ Table names are a starting point, not the final design. Each module also keeps i
 - **API gateway:** Spring Cloud Gateway as the single entry point.
 - **Login page:** a WorkNexa-themed Keycloak page, so the app never handles passwords.
 - **Notifications:** owned by the Platform service, which listens to Kafka events.
-- **Local databases:** one SQL Server container holding a separate database per service.
+- **Local databases:** one PostgreSQL server on the Mac, holding a separate database and login per service.
+- **Docker:** not used during development. Docker support is added in the final phase.
 
 ### Example events
 
@@ -146,5 +147,5 @@ HR-Application/
 │   └── talent/
 ├── mobile/            Capacitor project
 ├── e2e/               Playwright checks
-└── infrastructure/    Docker Compose, SQL Server and Keycloak setup
+└── infrastructure/    PostgreSQL and Keycloak setup; Docker files in phase 7
 ```

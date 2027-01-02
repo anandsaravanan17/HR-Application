@@ -16,11 +16,11 @@ Items marked **(proposed)** were not decided in the initial Q&A. They are sugges
 | Web | Angular |
 | Mobile | Angular with Capacitor |
 | API | Java with Spring Boot **(framework proposed)** |
-| Database | SQL Server, one database per main module |
+| Database | PostgreSQL, one database per main module |
 | Login | Keycloak |
 | Events between services | Kafka |
 | Code | One repository |
-| Hosting | Local Docker first; cloud to be chosen later |
+| Hosting | Runs directly on a Mac during development; Docker support in the final phase; cloud to be chosen later |
 | Payroll rules | Generic: configurable earnings and deductions, no country-specific tax rules |
 | Notifications | In-app and mobile push |
 
@@ -425,7 +425,7 @@ Architecture, APIs, databases and file structure are covered in a separate docum
 
 ## Tech stack
 
-Angular, Capacitor, Java, SQL Server, Keycloak, Kafka, Docker, PrimeNG and Playwright are decided. Everything else, and all version numbers, are **(proposed)**. Versions were checked on 28 December 2026. Use the latest patch release of each when setting up.
+Angular, Capacitor, Java, PostgreSQL, Keycloak, Kafka, Docker, PrimeNG and Playwright are decided. Everything else, and all version numbers, are **(proposed)**. Versions were checked on 28 December 2026. Use the latest patch release of each when setting up.
 
 ### Web
 
@@ -468,10 +468,11 @@ Angular, Capacitor, Java, SQL Server, Keycloak, Kafka, Docker, PrimeNG and Playw
 
 | Purpose | Technology | Version |
 |---|---|---|
-| Database | SQL Server, Developer edition | 2025 |
+| Database | PostgreSQL | 18 |
 | Event broker | Apache Kafka, single node for local use | 4.4 |
 | Identity | Keycloak | 26.8 |
-| Local environment | Docker Compose | Current |
+| Local development (macOS) | Homebrew and direct downloads, without Docker | Current |
+| Packaging, added in phase 7 | Docker with Docker Compose | Current |
 
 ### Testing and delivery
 
@@ -485,7 +486,7 @@ Angular, Capacitor, Java, SQL Server, Keycloak, Kafka, Docker, PrimeNG and Playw
 
 - **PrimeNG licence:** version 22 needs a licence key. The Community License is free for individuals and small organisations that meet its limits, and must be renewed each year. Without a valid key, the app may show a licence notice. Keep the key out of the repository.
 - **Testing:** Playwright is the only test tool, so calculation-heavy rules such as payroll and leave accrual are tested through the APIs.
-- **SQL Server licence:** Developer edition is free but not for production use. A public release would need Express or a paid edition.
+- **PostgreSQL licence:** free and open source, including for production use.
 - **iOS:** building the iPhone app needs a Mac with Xcode. Android can be built on Windows.
 - **Mobile and Native Federation:** loading module UIs over the network can conflict with app store rules and fails offline. The mobile app should include its module UIs in the build. Test this with one module before building more.
 
@@ -501,11 +502,12 @@ Each phase ends with something that works and can be demonstrated.
 | 4. Payroll and Time Management | Leave, Attendance, then Payroll; first mobile app | Applying for leave on a phone and seeing it on a payslip |
 | 5. Recruitment | Jobs, candidates, interviews, offers, candidate portal | A candidate applying, being hired and starting onboarding |
 | 6. Talent | Performance, Learning, Engagement and Benefits | A review cycle, a course and a paid expense claim |
-| 7. Finishing | Full dashboard, search across everything, cross-module reports | The complete product |
+| 7. Finishing | Full dashboard, search across everything, cross-module reports, Docker support | The complete product, started with Docker Compose |
 
 - Each phase starts with a technical document for that main module.
 - Each phase includes the main module's own Reports, Audits and Settings. The shared screens for access, approvals and audits are built in phase 2 and reused.
 - The dashboard and search grow with each phase, and phase 7 completes them.
+- Phases 1 to 6 run without Docker. Addresses and passwords are kept in settings, so phase 7 can add Docker without changing the code.
 - In phase 3, HR starts onboarding directly. Phase 5 connects accepted offers to it.
 
 ## Not in the first version
@@ -519,7 +521,7 @@ Each phase ends with something that works and can be demonstrated.
 ## Risks
 
 - **Scope:** twelve sub module UIs and five services are a lot for one person. Finish each phase before starting the next.
-- **Local resources:** SQL Server, Kafka, Keycloak and five Java services are a tight fit on the 16 GB development machine. Docker Compose should allow running only the services being worked on.
+- **Local resources:** PostgreSQL, Kafka, Keycloak and five Java services will not all fit comfortably on the 8 GB development Mac. Run only the services being worked on. Running the whole product in Docker in phase 7 will probably need a machine with more memory.
 - **Super admin account:** anyone who gets into it can see and change everything. Use a strong password and two-step sign-in, and keep the number of super admins to a minimum.
 - **Sensitive data:** salaries, documents and location need strict access checks. Demos should use made-up data only.
 
